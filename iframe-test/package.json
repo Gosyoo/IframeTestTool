@@ -1,0 +1,27 @@
+{
+  "name": "iframe-test-exe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "iframe 测试项目可执行打包",
+  "main": "start.js",
+  "bin": "start.js",
+  "scripts": {
+    "start": "node start.js",
+    "build:exe": "pkg . --targets node18-win-x64 --output dist/iframe-test.exe"
+  },
+  "dependencies": {
+    "http-server": "^14.1.1"
+  },
+  "pkg": {
+    "scripts": [
+      "start.js"
+    ],
+    "assets": [
+      "index.html",
+      "iframe-content.html"
+    ]
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
+  }
+}

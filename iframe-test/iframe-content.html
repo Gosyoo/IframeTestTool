@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iframe 子页面示例</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #f8fafc;
+      color: #0f172a;
+      padding: 20px;
+    }
+
+    .box {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08);
+      max-width: 760px;
+    }
+
+    h2 {
+      margin-top: 0;
+    }
+
+    .line {
+      margin: 10px 0;
+      font-size: 14px;
+      color: #334155;
+    }
+
+    button {
+      border: none;
+      background: #2563eb;
+      color: #fff;
+      border-radius: 8px;
+      padding: 8px 12px;
+      cursor: pointer;
+      margin-right: 8px;
+    }
+
+    #msg {
+      background: #0f172a;
+      color: #e2e8f0;
+      border-radius: 8px;
+      padding: 10px;
+      min-height: 80px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>iframe 子页面</h2>
+    <div class="line">当前地址：<span id="href"></span></div>
+    <div class="line">当前时间：<span id="time"></span></div>
+
+    <div class="line">
+      <button id="sendBtn">发送消息给父页面</button>
+      <button id="pongBtn">发送 pong</button>
+    </div>
+
+    <div class="line">最近收到的消息：</div>
+    <div id="msg">（暂无）</div>
+  </div>
+
+  <script>
+    const hrefEl = document.getElementById('href');
+    const timeEl = document.getElementById('time');
+    const msgEl = document.getElementById('msg');
+
+    hrefEl.textContent = location.href;
+    timeEl.textContent = new Date().toLocaleString();
+
+    function sendToParent(data) {
+      window.parent.postMessage(data, '*');
+    }
+
+    document.getElementById('sendBtn').addEventListener('click', () => {
+      sendToParent({
+        type: 'hello',
+        from: 'iframe',
+        ts: Date.now(),
+        ua: navigator.userAgent
+      });
+    });
+
+    document.getElementById('pongBtn').addEventListener('click', () => {
+      sendToParent({
+        type: 'pong',
+        from: 'iframe',
+        ts: Date.now()
+      });
+    });
+
+    window.addEventListener('message', event => {
+      let text;
+      if (typeof event.data === 'string') {
+        text = event.data;
+      } else {
+        try {
+          text = JSON.stringify(event.data, null, 2);
+        } catch {
+          text = '[不可序列化对象]';
+        }
+      }
+      msgEl.textContent = `${text}\norigin: ${event.origin || 'null'}`;
+
+      if (event.data && typeof event.data === 'object' && event.data.type === 'ping') {
+        sendToParent({
+          type: 'pong',
+          from: 'iframe-auto-reply',
+          ts: Date.now()
+        });
+      }
+    });
+  </script>
+</body>
+</html>
