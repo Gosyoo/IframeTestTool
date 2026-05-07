@@ -152,7 +152,7 @@
 
     iframe {
       width: 100%;
-      min-height: 560px;
+      height: 560px;
       border: 1px solid #475569;
       border-radius: 10px;
       background: #fff;
@@ -168,7 +168,7 @@
       }
 
       iframe {
-        min-height: 420px;
+        height: 420px;
       }
     }
   </style>
@@ -214,6 +214,25 @@
         </div>
       </div>
 
+      <div class="group">
+        <label>iframe 显示区域</label>
+        <div class="inline">
+          <input id="frameWidthInput" type="text" value="100%" placeholder="例如：100% / 960px" />
+          <input id="frameHeightInput" type="text" value="560px" placeholder="例如：560px / 70vh" />
+        </div>
+        <div class="inline" style="margin-top:8px; align-items:center;">
+          <label style="display:flex; align-items:center; gap:6px; margin:0;">
+            <input id="lockAspectBox" type="checkbox" />锁定宽高比
+          </label>
+          <input id="aspectRatioInput" type="text" value="16:9" placeholder="例如：16:9 / 4:3" style="max-width:160px;" />
+        </div>
+        <div class="inline" style="margin-top:8px;">
+          <button class="secondary" data-size="100%,420px">小窗</button>
+          <button class="secondary" data-size="100%,560px">默认</button>
+          <button class="secondary" data-size="100%,720px">大窗</button>
+        </div>
+      </div>
+
       <div class="group inline">
         <button id="loadBtn">加载 / 刷新 iframe</button>
         <button id="clearSandboxBtn" class="secondary">清空 sandbox</button>
@@ -247,6 +266,10 @@
     const frame = document.getElementById('frame');
     const srcInput = document.getElementById('srcInput');
     const allowInput = document.getElementById('allowInput');
+    const frameWidthInput = document.getElementById('frameWidthInput');
+    const frameHeightInput = document.getElementById('frameHeightInput');
+    const lockAspectBox = document.getElementById('lockAspectBox');
+    const aspectRatioInput = document.getElementById('aspectRatioInput');
     const sandboxBox = document.getElementById('sandboxBox');
     const logEl = document.getElementById('log');
     const statusText = document.getElementById('statusText');
@@ -267,10 +290,63 @@
       return checked.join(' ');
     }
 
+    function parseAspectRatio(input) {
+      const text = (input || '').trim();
+      const match = text.match(/^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/);
+      if (!match) return null;
+      const w = Number(match[1]);
+      const h = Number(match[2]);
+      if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) return null;
+      return w / h;
+    }
+
+    function parseCssLength(value) {
+      const text = (value || '').trim();
+      const match = text.match(/^(-?\d+(?:\.\d+)?)(px|rem|em|vh|vw|vmin|vmax|%)?$/i);
+      if (!match) return null;
+      const num = Number(match[1]);
+      if (!Number.isFinite(num)) return null;
+      const unit = (match[2] || 'px').toLowerCase();
+      return { num, unit };
+    }
+
+    function formatCssLength(num, unit) {
+      const fixed = Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.00$/, '').replace(/(\.\d)0$/, '$1');
+      return `${fixed}${unit}`;
+    }
+
+    function applyFrameViewport(source = 'manual') {
+      const widthRaw = frameWidthInput.value.trim() || '100%';
+      const heightRaw = frameHeightInput.value.trim() || '560px';
+      const lock = lockAspectBox.checked;
+      const ratio = parseAspectRatio(aspectRatioInput.value);
+
+      let width = widthRaw;
+      let height = heightRaw;
+
+      if (lock && ratio) {
+        const parsedWidth = parseCssLength(widthRaw);
+        const parsedHeight = parseCssLength(heightRaw);
+
+        if (source === 'height' && parsedHeight) {
+          width = formatCssLength(parsedHeight.num * ratio, parsedHeight.unit);
+          frameWidthInput.value = width;
+        } else if (parsedWidth) {
+          height = formatCssLength(parsedWidth.num / ratio, parsedWidth.unit);
+          frameHeightInput.value = height;
+        }
+      }
+
+      frame.style.width = width;
+      frame.style.height = height;
+      return { width, height, lock, ratioValid: Boolean(ratio) };
+    }
+
     function applyIframeConfig() {
       const src = srcInput.value.trim() || 'about:blank';
       const allow = allowInput.value.trim();
       const sandbox = getSandboxValue();
+      const viewport = applyFrameViewport();
 
       frame.removeAttribute('allow');
       frame.removeAttribute('sandbox');
@@ -284,7 +360,7 @@
 
       frame.src = src;
       statusText.textContent = `状态：正在加载 ${src}`;
-      log(`加载 iframe，src=${src}，sandbox=${sandbox || '(无)'}，allow=${allow || '(无)'}`);
+      log(`加载 iframe，src=${src}，sandbox=${sandbox || '(无)'}，allow=${allow || '(无)'}，显示区域=${viewport.width} × ${viewport.height}`);
     }
 
     document.getElementById('loadBtn').addEventListener('click', applyIframeConfig);
@@ -299,6 +375,48 @@
         srcInput.value = btn.dataset.src;
         applyIframeConfig();
       });
+    });
+
+    document.querySelectorAll('button[data-size]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [width, height] = (btn.dataset.size || '').split(',');
+        frameWidthInput.value = width || '100%';
+        frameHeightInput.value = height || '560px';
+        const viewport = applyFrameViewport('width');
+        const level = viewport.lock && !viewport.ratioValid ? 'err' : 'warn';
+        const tail = viewport.lock ? (viewport.ratioValid ? `（已按 ${aspectRatioInput.value.trim() || '16:9'} 锁定）` : '（宽高比格式无效，已按原值）') : '';
+        log(`切换显示区域：${viewport.width} × ${viewport.height}${tail}`, level);
+      });
+    });
+
+    frameWidthInput.addEventListener('change', () => {
+      const viewport = applyFrameViewport('width');
+      const level = viewport.lock && !viewport.ratioValid ? 'err' : 'warn';
+      const tail = viewport.lock ? (viewport.ratioValid ? `（已按 ${aspectRatioInput.value.trim() || '16:9'} 锁定）` : '（宽高比格式无效，已按原值）') : '';
+      log(`更新显示区域：${viewport.width} × ${viewport.height}${tail}`, level);
+    });
+
+    frameHeightInput.addEventListener('change', () => {
+      const viewport = applyFrameViewport('height');
+      const level = viewport.lock && !viewport.ratioValid ? 'err' : 'warn';
+      const tail = viewport.lock ? (viewport.ratioValid ? `（已按 ${aspectRatioInput.value.trim() || '16:9'} 锁定）` : '（宽高比格式无效，已按原值）') : '';
+      log(`更新显示区域：${viewport.width} × ${viewport.height}${tail}`, level);
+    });
+
+    lockAspectBox.addEventListener('change', () => {
+      const viewport = applyFrameViewport('width');
+      const level = lockAspectBox.checked && !viewport.ratioValid ? 'err' : 'warn';
+      const state = lockAspectBox.checked ? '已开启' : '已关闭';
+      const tail = lockAspectBox.checked ? (viewport.ratioValid ? `，比例 ${aspectRatioInput.value.trim() || '16:9'}` : '，但宽高比格式无效') : '';
+      log(`锁定宽高比${state}${tail}`, level);
+    });
+
+    aspectRatioInput.addEventListener('change', () => {
+      const viewport = applyFrameViewport('width');
+      const valid = parseAspectRatio(aspectRatioInput.value);
+      const level = lockAspectBox.checked && !valid ? 'err' : 'warn';
+      const msg = valid ? `已设置宽高比：${aspectRatioInput.value.trim()}，当前显示区域：${viewport.width} × ${viewport.height}` : `宽高比格式无效：${aspectRatioInput.value.trim() || '(空)'}，请使用如 16:9`;
+      log(msg, level);
     });
 
     document.getElementById('sendMsgBtn').addEventListener('click', () => {
